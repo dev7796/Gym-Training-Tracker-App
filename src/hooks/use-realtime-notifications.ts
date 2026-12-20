@@ -11,7 +11,7 @@ interface RealtimeToken {
   expiresAt: number | null;
 }
 
-/** Wait this long before trying again after a failed token request: 5 s, 15 s, 30 s, then every minute. */
+/** Wait this long before trying again after a failed token request or connect: 5 s, 15 s, 30 s, then every minute. */
 export const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000];
 
 /** When to renew: one minute before expiry, never sooner than 30 s; 45 min when the expiry is unknown. */
@@ -36,8 +36,9 @@ async function fetchToken(): Promise<RealtimeToken | null> {
  *
  * The browser has no session of its own (cookies are HTTP-only). It asks
  * the server for a short-lived access token and renews it before it expires.
- * If the server cannot be reached, it keeps trying with a growing pause, so a
- * brief outage does not leave live notifications dead until the next reload.
+ * If the token request or the connect fails, it keeps trying with a growing
+ * pause, so a brief outage does not leave live notifications dead until the
+ * next reload.
  */
 export function useRealtimeNotifications(userId: string, onInsert: (notification: AppNotification) => void) {
   const handler = useRef(onInsert);
@@ -51,39 +52,49 @@ export function useRealtimeNotifications(userId: string, onInsert: (notification
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let client: SupabaseClient | undefined;
+    let subscribed = false;
     let failures = 0;
+
+    const retryLater = () => {
+      const delay = RETRY_DELAYS_MS[Math.min(failures, RETRY_DELAYS_MS.length - 1)];
+      failures += 1;
+      timer = setTimeout(connect, delay);
+    };
 
     /** Gets a token, (re)connects with it, and plans the next renewal or retry. */
     const connect = async () => {
       const token = await fetchToken();
       if (cancelled) return;
+      if (!token) return retryLater();
 
-      if (!token) {
-        const delay = RETRY_DELAYS_MS[Math.min(failures, RETRY_DELAYS_MS.length - 1)];
-        failures += 1;
-        timer = setTimeout(connect, delay);
-        return;
-      }
-      failures = 0;
-
-      if (!client) {
-        client = createClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey, {
+      try {
+        client ??= createClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey, {
           auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
         });
-        await client.realtime.setAuth(token.accessToken);
+        await client.realtime.setAuth(token.accessToken); // first connect or renewal
         if (cancelled) return; // the page went away while we were connecting
-        client
-          .channel(`notifications:${userId}`)
-          .on(
-            "postgres_changes",
-            { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-            (payload) => handler.current(payload.new as AppNotification),
-          )
-          .subscribe();
-      } else {
-        await client.realtime.setAuth(token.accessToken); // renewal: same channel, fresh token
+        if (!subscribed) {
+          client
+            .channel(`notifications:${userId}`)
+            .on(
+              "postgres_changes",
+              { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
+              (payload) => handler.current(payload.new as AppNotification),
+            )
+            .subscribe();
+          subscribed = true;
+        }
+      } catch {
+        // Creating the client or setting the token failed. Use the same retry
+        // ladder, so live notifications come back without a reload. A channel
+        // that errors or times out AFTER subscribe() is not handled here: the
+        // Realtime client rejoins it itself (its own reconnect and rejoin
+        // timers), and a second channel from us would deliver rows twice.
+        if (!cancelled) retryLater();
+        return;
       }
 
+      failures = 0;
       timer = setTimeout(connect, refreshDelayMs(token.expiresAt));
     };
 
