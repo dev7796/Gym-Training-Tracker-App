@@ -17,6 +17,7 @@ const eslintConfig = [
       ".next/**",
       "out/**",
       "build/**",
+      "coverage*/**", // generated coverage reports
       "next-env.d.ts",
     ],
   },
