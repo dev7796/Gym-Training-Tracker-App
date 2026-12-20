@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { buildPrompt, mapPlanToLibrary, parseAiPlan, planJsonSchema, type PlanContext } from "@/lib/ai/plan-utils";
 import { escapeHtml, trainerSignupEmail } from "@/lib/email";
 import { AppError, actionError, fromDbError, toAppError } from "@/lib/errors";
-import { timeAgo } from "@/lib/format";
+import { dateInputToIso, formatDate, formatRest, initials, timeAgo, todayIsoDate } from "@/lib/format";
 import { clientIp, memoryLimit, resetMemoryLimits } from "@/lib/rate-limit";
 import type { Exercise } from "@/lib/types";
 import { daysSince, formatLength, formatWeight, fromKg, kgToLb, lbToKg, toCm, toKg } from "@/lib/units";
@@ -53,6 +53,22 @@ describe("format", () => {
     expect(timeAgo("2026-12-20T11:15:00Z", now)).toBe("45 min ago");
     expect(timeAgo("2026-12-20T07:00:00Z", now)).toBe("5 h ago");
     expect(timeAgo("2026-12-17T12:00:00Z", now)).toBe("3 d ago");
+  });
+
+  it("keeps a picked day on the same calendar day (no off-by-one from time zones)", () => {
+    const stored = dateInputToIso("2026-12-20");
+    expect(stored).toBe("2026-12-20T12:00:00.000Z");
+    expect(formatDate(stored)).toBe("Dec 20, 2026");
+    expect(todayIsoDate(new Date("2026-12-20T15:00:00Z"))).toBe("2026-12-20");
+  });
+
+  it("makes avatar initials and rest labels", () => {
+    expect(initials("Ana Trainee")).toBe("AT");
+    expect(initials("  alex   de la cruz ")).toBe("AD");
+    expect(initials("")).toBe("?");
+    expect(formatRest(45)).toBe("45s");
+    expect(formatRest(90)).toBe("1m 30s");
+    expect(formatRest(120)).toBe("2m");
   });
 });
 

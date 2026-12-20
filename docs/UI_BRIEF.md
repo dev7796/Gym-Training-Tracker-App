@@ -195,7 +195,7 @@ the trainer presses save, which calls `saveGeneratedPlanAction`.
 - `Captcha` `{ onToken }` from `@/components/captcha`
 - `useCelebrate()` from `@/components/badge-celebration`
 - `useAction(action, { success?, onSuccess? })` from `@/hooks/use-action`
-- `initials(name)` from `@/components/user-menu`
+- `initials(name)` from `@/lib/format`
 - `formatDate`, `formatDateTime`, `timeAgo`, `formatRest` from `@/lib/format`
 - `CATEGORY_LABELS`, `MUSCLE_CATEGORIES`, `MEASUREMENT_INTERVAL_DAYS` from `@/lib/types`
 - `badgeMeta(type)` from `@/lib/badge-meta`
@@ -214,7 +214,8 @@ phone between sets.
 - Use theme tokens only, so light and dark both work: `bg-background`,
   `bg-card`, `bg-muted`, `text-foreground`, `text-muted-foreground`,
   `border`, `bg-primary text-primary-foreground`, `text-primary`,
-  `text-destructive`, `bg-warning text-warning-foreground`, `bg-primary/10`.
+  `text-destructive`, `bg-primary/10`, `bg-warning text-warning-foreground` (solid
+  chip) or `bg-warning/15 text-warning-text` (tinted banner).
   No hex colors, no `bg-white`, no `text-black`, no `dark:` overrides of
   your own (the tinted classes in `exercise-image.tsx` and `badge-meta.ts`
   are the only exception; reuse those).

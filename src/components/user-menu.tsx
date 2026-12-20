@@ -13,18 +13,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { initials } from "@/lib/format";
 import type { Profile } from "@/lib/types";
-
-export function initials(name: string): string {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? "")
-      .join("") || "?"
-  );
-}
 
 /** Avatar button in the top bar: account link and log out. */
 export function UserMenu({ profile }: { profile: Pick<Profile, "full_name" | "username" | "role"> }) {

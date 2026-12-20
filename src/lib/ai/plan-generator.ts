@@ -24,7 +24,13 @@ import {
 export async function generatePlan(context: PlanContext, exercises: Exercise[]): Promise<GeneratedPlan> {
   if (!exercises.length) throw new AppError(400, "The exercise library is empty. Run supabase/seed.sql first.");
 
-  const ai = new GoogleGenAI({ apiKey: serverEnv.geminiApiKey });
+  let apiKey: string;
+  try {
+    apiKey = serverEnv.geminiApiKey;
+  } catch {
+    throw new AppError(503, "The AI plan generator is not set up yet. Add GEMINI_API_KEY on the server.");
+  }
+  const ai = new GoogleGenAI({ apiKey });
 
   let text: string | undefined;
   try {

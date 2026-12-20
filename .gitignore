@@ -45,3 +45,6 @@ next-env.d.ts
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# local end-to-end test stack (tests/e2e)
+.local-stack/

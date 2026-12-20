@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { initials } from "@/components/user-menu";
+import { initials } from "@/lib/format";
 import type { PublicTrainer } from "@/lib/types";
 import { cn } from "@/lib/utils";
 

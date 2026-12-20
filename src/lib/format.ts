@@ -1,13 +1,47 @@
-/** Small date helpers shared by server and client components. */
+/**
+ * Date helpers shared by server and client components.
+ *
+ * Every date is shown in ONE time zone, set with NEXT_PUBLIC_APP_TIME_ZONE
+ * (an IANA name such as "America/New_York"; default "UTC"). Using a fixed
+ * zone means the server and the browser always print the same text, and a
+ * check-in dated Dec 20 reads Dec 20 for everyone.
+ */
 
-const DATE = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" });
-const SHORT_DATE = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
+function resolveTimeZone(): string {
+  const wanted = process.env.NEXT_PUBLIC_APP_TIME_ZONE || "UTC";
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: wanted });
+    return wanted;
+  } catch {
+    return "UTC"; // unknown zone name: fall back instead of crashing every page
+  }
+}
+
+export const APP_TIME_ZONE = resolveTimeZone();
+
+const DATE = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric", timeZone: APP_TIME_ZONE });
+const SHORT_DATE = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: APP_TIME_ZONE });
 const DATE_TIME = new Intl.DateTimeFormat("en", {
   month: "short",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
+  timeZone: APP_TIME_ZONE,
 });
+const ISO_DAY = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: APP_TIME_ZONE });
+
+/** Today as "2026-12-20" in the app time zone. The value for a date input. */
+export function todayIsoDate(now: Date = new Date()): string {
+  return ISO_DAY.format(now);
+}
+
+/**
+ * A day picked in a date input ("2026-12-20") -> the timestamp to store.
+ * Noon UTC keeps the same calendar day in every time zone from UTC-11 to UTC+11.
+ */
+export function dateInputToIso(day: string): string {
+  return `${day}T12:00:00.000Z`;
+}
 
 /** "Dec 20, 2026" */
 export function formatDate(iso: string | Date): string {
@@ -40,4 +74,16 @@ export function formatRest(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
   return rest ? `${minutes}m ${rest}s` : `${minutes}m`;
+}
+
+/** "Ana Trainee" -> "AT". For avatar circles. Works on the server and in the browser. */
+export function initials(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "?"
+  );
 }
