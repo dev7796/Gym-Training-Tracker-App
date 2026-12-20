@@ -1,102 +1,96 @@
-import Image from "next/image";
+import { ChartLine, ClipboardList, Dumbbell, ShieldCheck, Sparkles, Trophy } from "lucide-react";
+import Link from "next/link";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Button } from "@/components/ui/button";
+import { publicEnv } from "@/lib/env";
 
-export default function Home() {
+const FEATURES = [
+  {
+    icon: Sparkles,
+    title: "AI workout plans",
+    text: "Draft a day-by-day plan from a trainee's goals and notes, then edit it your way.",
+  },
+  {
+    icon: ClipboardList,
+    title: "Plan builder",
+    text: "Pick exercises by muscle group, set sets, reps and rest, and share when ready.",
+  },
+  {
+    icon: ChartLine,
+    title: "Bi-weekly metrics",
+    text: "Weight, body fat and tape measurements on clear progress graphs.",
+  },
+  {
+    icon: Dumbbell,
+    title: "Live session log",
+    text: "Log every set on your phone and see the last and best lift next to it.",
+  },
+  {
+    icon: Trophy,
+    title: "Automatic badges",
+    text: "Personal records, weight milestones and streaks are celebrated for you.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Private by design",
+    text: "Trainees see only their own data. Trainers see only their own roster.",
+  },
+];
+
+/** Public landing page. */
+export default function LandingPage() {
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+    <div className="pt-safe pb-safe flex min-h-dvh flex-col">
+      <header className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4">
+        <span className="flex items-center gap-2 font-semibold">
+          <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Dumbbell className="size-4" aria-hidden />
+          </span>
+          {publicEnv.appName}
+        </span>
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/login">Log in</Link>
+          </Button>
         </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4">
+        <section className="py-14 text-center sm:py-20">
+          <p className="mb-3 text-sm font-medium text-primary">For personal trainers and their clients</p>
+          <h1 className="mx-auto max-w-2xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+            Coach every client like they are your only one
+          </h1>
+          <p className="mx-auto mt-4 max-w-xl text-pretty text-muted-foreground">
+            Build plans, track body metrics every two weeks, log lifts live in the gym, and let progress badges do the
+            cheering.
+          </p>
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Button asChild size="lg" className="w-full sm:w-auto">
+              <Link href="/signup">Get started free</Link>
+            </Button>
+            <Button asChild size="lg" variant="outline" className="w-full sm:w-auto">
+              <Link href="/login">I already have an account</Link>
+            </Button>
+          </div>
+        </section>
+
+        <section aria-label="Features" className="grid gap-4 pb-16 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map((feature) => (
+            <div key={feature.title} className="rounded-xl border bg-card p-5">
+              <span className="mb-3 flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <feature.icon className="size-5" aria-hidden />
+              </span>
+              <h2 className="font-medium">{feature.title}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{feature.text}</p>
+            </div>
+          ))}
+        </section>
       </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
+
+      <footer className="border-t py-6 text-center text-xs text-muted-foreground">
+        {publicEnv.appName} · Workout plans are drafts for a qualified trainer to review. Not medical advice.
       </footer>
     </div>
   );
