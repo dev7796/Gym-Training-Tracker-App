@@ -71,20 +71,16 @@ export async function listRoster(actor: Actor): Promise<RosterEntry[]> {
   const traineeIds = links.map((link) => link.trainee_id as string);
   const [profilesResult, measurementsResult] = await Promise.all([
     actor.supabase.from("profiles").select("id, full_name, username, avatar_url, unit_system").in("id", traineeIds),
-    actor.supabase
-      .from("measurements")
-      .select("trainee_id, measured_at")
-      .in("trainee_id", traineeIds)
-      .order("measured_at", { ascending: false })
-      .limit(2000),
+    // One row per trainee, computed in the database (see latest_measurements in schema.sql).
+    actor.supabase.rpc("latest_measurements", { p_trainees: traineeIds }),
   ]);
   if (profilesResult.error) throw fromDbError(profilesResult.error);
   if (measurementsResult.error) throw fromDbError(measurementsResult.error);
 
   const profiles = new Map((profilesResult.data ?? []).map((profile) => [profile.id as string, profile]));
   const lastMeasured = new Map<string, string>();
-  for (const row of measurementsResult.data ?? []) {
-    if (!lastMeasured.has(row.trainee_id)) lastMeasured.set(row.trainee_id, row.measured_at);
+  for (const row of (measurementsResult.data ?? []) as { trainee_id: string; measured_at: string }[]) {
+    lastMeasured.set(row.trainee_id, row.measured_at);
   }
 
   return (links as TrainerTraineeLink[]).flatMap((link) => {

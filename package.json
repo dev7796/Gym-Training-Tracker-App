@@ -13,7 +13,8 @@
     "test:e2e": "uv run --python 3.12 --with playwright --with \"psycopg[binary]\" python tests/e2e/smoke.py",
     "test:e2e:stack": "uv run --python 3.12 --with pgserver --with \"psycopg[binary]\" python tests/e2e/local_stack.py",
     "test:e2e:app": "sh tests/e2e/start_app.sh",
-    "test:e2e:extended": "uv run --python 3.12 --with playwright --with \"psycopg[binary]\" python tests/e2e/smoke_extended.py"
+    "test:e2e:extended": "uv run --python 3.12 --with playwright --with \"psycopg[binary]\" python tests/e2e/smoke_extended.py",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",
@@ -42,11 +43,17 @@
     "@electric-sql/pglite": "^0.6.3",
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9",
     "eslint-config-next": "15.5.31",
+    "jsdom": "^31.3.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^5.1.2"

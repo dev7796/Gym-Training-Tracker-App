@@ -40,10 +40,14 @@ function allowedOrigins(request: Request): Set<string> {
   return new Set([new URL(request.url).origin, publicEnv.appUrl, ...serverEnv.allowedOrigins]);
 }
 
-/** CORS headers, only for origins on the allow-list. Same-origin needs none. */
+/**
+ * CORS headers for a cross-origin caller on the allow-list. Uses the SAME
+ * list as checkOrigin(), so an origin that is let in can also read the answer.
+ * A same-origin request needs no CORS headers.
+ */
 function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get("origin");
-  if (!origin || !serverEnv.allowedOrigins.includes(origin)) return {};
+  if (!origin || origin === new URL(request.url).origin || !allowedOrigins(request).has(origin)) return {};
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Credentials": "true",

@@ -299,6 +299,23 @@ describe("measurements", () => {
     expect(keys).toEqual(["body_fat:1", "body_fat:2", "weight_loss:1", "weight_loss:2"]);
   });
 
+  it("returns one 'latest measurement' row per trainee, and only for the caller's own trainees", async () => {
+    await t.as(trainerA);
+    const mine = await t.rows<{ trainee_id: string; measured_at: string }>(
+      `select * from public.latest_measurements($1::uuid[])`, [`{${traineeA},${traineeB}}`],
+    );
+    expect(mine.map((row) => row.trainee_id)).toEqual([traineeA]); // B belongs to another trainer
+    const [{ newest }] = await t.rows<{ newest: string }>(
+      `select max(measured_at) as newest from public.measurements where trainee_id = $1`, [traineeA],
+    );
+    expect(new Date(mine[0].measured_at).getTime()).toBe(new Date(newest).getTime());
+
+    await t.as(trainerB);
+    expect(await t.rows(`select * from public.latest_measurements($1::uuid[])`, [`{${traineeA}}`])).toHaveLength(0);
+    await t.as(null, "anon");
+    await expect(t.db.query(`select * from public.latest_measurements($1::uuid[])`, [`{${traineeA}}`])).rejects.toThrow(DENIED);
+  });
+
   it("back-filling an old weigh-in awards nothing", async () => {
     await t.as(trainerA);
     await t.db.query(

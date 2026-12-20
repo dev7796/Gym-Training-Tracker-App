@@ -89,6 +89,9 @@ export async function middleware(request: NextRequest) {
           response.cookies.set(name, value, { ...options, ...AUTH_COOKIE_OPTIONS });
         }
         // Stops a CDN from caching a response that carries someone's session.
+        // The library sends these headers with the first cookie write only, so
+        // set a safe default every time and let its own values win when present.
+        response.headers.set("Cache-Control", "private, no-cache, no-store, must-revalidate, max-age=0");
         for (const [key, headerValue] of Object.entries(cacheHeaders ?? {})) {
           response.headers.set(key, headerValue);
         }

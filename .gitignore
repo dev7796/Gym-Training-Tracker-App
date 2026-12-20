@@ -48,3 +48,6 @@ next-env.d.ts
 
 # local end-to-end test stack (tests/e2e)
 .local-stack/
+
+# test coverage report
+coverage*/

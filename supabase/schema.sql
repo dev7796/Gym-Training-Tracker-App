@@ -898,6 +898,19 @@ as $$
   group by sl.exercise_id;
 $$;
 
+-- The newest measurement date for each trainee in the list: exactly one row
+-- per trainee, however long anyone's history is. Used by the roster.
+-- SECURITY INVOKER: the caller's own RLS decides which trainees they can see.
+create or replace function public.latest_measurements(p_trainees uuid[])
+returns table (trainee_id uuid, measured_at timestamptz)
+language sql stable security invoker set search_path = ''
+as $$
+  select distinct on (m.trainee_id) m.trainee_id, m.measured_at
+  from public.measurements m
+  where m.trainee_id = any (p_trainees)
+  order by m.trainee_id, m.measured_at desc;
+$$;
+
 -- Daily job (Vercel Cron or pg_cron). Creates one "measurement due"
 -- notification per overdue trainee, at most once every 14 days, for the
 -- trainer and the trainee. Returns the rows so the caller can email them.
@@ -1219,7 +1232,8 @@ grant execute on function
   public.is_my_trainer(uuid, boolean),
   public.owns_plan(uuid), public.can_view_plan(uuid),
   public.owns_day(uuid), public.can_view_day(uuid), public.owns_session(uuid),
-  public.exercise_history(uuid, uuid[], uuid)
+  public.exercise_history(uuid, uuid[], uuid),
+  public.latest_measurements(uuid[])
 to authenticated, service_role;
 
 -- The sign-up page runs these before the person has an account.
