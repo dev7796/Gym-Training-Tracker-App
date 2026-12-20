@@ -21,6 +21,7 @@ function FieldError({ messages }: { messages?: string[] }) {
 /** Account page for both roles. Trainers also get their invite code and directory settings. */
 export function AccountForm({ profile, email }: { profile: Profile; email: string | null }) {
   const isTrainer = profile.role === "trainer";
+  const inviteCode = profile.invite_code;
   const [fullName, setFullName] = useState(profile.full_name);
   const [bio, setBio] = useState(profile.bio ?? "");
   const [specialties, setSpecialties] = useState(profile.specialties ?? "");
@@ -30,7 +31,7 @@ export function AccountForm({ profile, email }: { profile: Profile; email: strin
 
   return (
     <div className="space-y-6">
-      {isTrainer && profile.invite_code ? (
+      {isTrainer && inviteCode ? (
         <Card>
           <CardHeader>
             <CardTitle>Your invite code</CardTitle>
@@ -39,12 +40,12 @@ export function AccountForm({ profile, email }: { profile: Profile; email: strin
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-3">
-            <code className="rounded-lg bg-muted px-4 py-2 font-mono text-lg tracking-widest">{profile.invite_code}</code>
+            <code className="rounded-lg bg-muted px-4 py-2 font-mono text-lg tracking-widest">{inviteCode}</code>
             <Button
               variant="outline"
               size="sm"
               onClick={async () => {
-                await navigator.clipboard.writeText(profile.invite_code ?? "");
+                await navigator.clipboard.writeText(inviteCode);
                 toast.success("Invite code copied");
               }}
             >

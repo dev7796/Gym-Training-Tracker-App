@@ -39,12 +39,12 @@ export default async function TraineeProgressPage() {
       <PageHeader title="Progress" description="Your measurements and training history." />
 
       <div className="space-y-6">
-        {measurements.length ? (
+        {latest ? (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatTile label="Current weight" value={formatWeight(latestWeight?.weight_kg ?? null, unitSystem)} icon={Scale} />
             <StatTile
               label="Body fat"
-              value={latest?.body_fat_pct != null ? `${latest.body_fat_pct}%` : "–"}
+              value={latest.body_fat_pct != null ? `${latest.body_fat_pct}%` : "–"}
             />
             <StatTile
               label="Change in weight"
@@ -59,7 +59,7 @@ export default async function TraineeProgressPage() {
             />
             <StatTile
               label="Last check-in"
-              value={latest ? `${daysSince(latest.measured_at)} days ago` : "–"}
+              value={`${daysSince(latest.measured_at)} days ago`}
               icon={CalendarClock}
             />
           </div>

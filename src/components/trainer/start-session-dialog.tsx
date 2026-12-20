@@ -49,6 +49,7 @@ export function StartSessionDialog({
       open={open}
       onOpenChange={(next) => {
         onOpenChange(next);
+        /* v8 ignore else -- controlled dialog with no trigger: Radix only calls onOpenChange(false), so next=true cannot happen */
         if (!next) setChoice(FREE);
       }}
     >

@@ -130,6 +130,29 @@ only exists to satisfy the type checker), mark it and say why:
 
 Never use an ignore to skip a test that is merely tedious.
 
+Before reaching for an ignore, try these, in order:
+
+1. **Rewrite the line so the dead branch is gone.** `part.charAt(0)` has no
+   undefined case; `part[0]?.x ?? ""` does. Narrow a nullable value once
+   (`const inviteCode = profile.invite_code`) and gate the JSX on it.
+2. **Stub the child that hides the branch.** A parent's "already added" guard
+   is unreachable through the real picker, which disables the button. Mock the
+   picker and call `onPick` directly (see `tests/ui/builder/day-card-guard.test.tsx`).
+3. **Use one `await`.** `cond ? await a() : await b()` makes v8 miscount the
+   branch that follows. Write `await (cond ? a() : b())`.
+
+Prefer `/* v8 ignore else */` or `/* v8 ignore if */` over `next`: they hide
+one branch, not the whole statement.
+
+## Proving the tests can fail
+
+Coverage shows a line ran, not that a test checks it. After a large change,
+break a few important lines by hand (flip a check, change a constant) and
+confirm `npm test` goes red. The suite was checked this way with 18 faults
+in security and data-handling code. One survived at first (a retry planned
+after unmount, hidden because the test only looked after the timer had run),
+so that test now checks the timer count straight away. All 18 are caught.
+
 ## Commands
 
 ```bash

@@ -61,7 +61,7 @@ More in `docs/screenshots`. These come from the end-to-end test run.
 | Jobs | Vercel Cron (a `pg_cron` alternative is in `supabase/schema.sql`) |
 | Abuse protection | Cloudflare Turnstile, Upstash Redis rate limiting |
 | Validation | Zod on every server action and API route |
-| Tests | Vitest, PGlite (real Postgres in memory), Playwright |
+| Tests | Vitest + Testing Library (100% coverage gate), PGlite (real Postgres in memory), Playwright |
 
 ## Run it locally
 
@@ -311,9 +311,18 @@ The trainer sees a celebration pop-up when their action unlocks a badge. The tra
 ```bash
 npm run typecheck   # TypeScript
 npm run lint        # ESLint
-npm test            # 89 tests: 40 unit + 49 database security
-npm run build       # production build
+npm test                # 1,052 tests: 580 server, 422 screen, 50 database security
+npm run test:coverage   # same tests, fails below 100% coverage
+npm run build           # production build
 ```
+
+**Coverage is 100%** for lines, branches, functions and statements across `src/` (162 files). The gate lives in `vitest.config.mts`, so a new untested line fails the run. Only `src/components/ui` (vendored shadcn/ui) is left out. Five `/* v8 ignore */` comments mark type-narrowing guards the UI cannot reach; each one states why.
+
+The tests were checked by breaking the code on purpose: 18 single-line faults (CAPTCHA fails open, cron secret skipped, ownership check removed, open redirect, wrong unit constant and more). 17 were caught at once. One slipped through, so that test was tightened; all 18 are now caught.
+
+**Unit tests** (`tests/unit`, `tests/ui`) cover every service, server action, API route, the middleware, hooks, components and pages. See `docs/TESTING.md` for how they are written.
+
+**Code review.** The code was reviewed with AutoSDE (Amazon's automated reviewer). Over three passes it raised eight issues, none blocking. Six were fixed. Two were declined: one was a false alarm about an import, and one asked for a manual channel retry that the Realtime client already does itself.
 
 **Database security tests** (`tests/db`) load the real `supabase/schema.sql` into PGlite (Postgres compiled to WebAssembly) and check every rule in both directions: the allowed person succeeds, everyone else is refused. They were also proven to fail when a policy is removed.
 

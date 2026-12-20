@@ -73,8 +73,7 @@ export function ExerciseFormDialog({
       formCues: parseCues(cues),
       imageUrl: imageUrl || undefined,
     };
-    const result =
-      mode === "create" ? await create.run(payload) : await update.run({ id: exercise!.id, ...payload });
+    const result = await (mode === "create" ? create.run(payload) : update.run({ id: exercise!.id, ...payload }));
     if (result.ok) {
       setOpen(false);
       onSaved?.(result.data);

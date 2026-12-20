@@ -94,6 +94,7 @@ export function AiPlanGenerator({
   }
 
   async function handleSave() {
+    /* v8 ignore next -- handleSave is only called from the Save button, which renders only when a draft exists */
     if (!draft) return;
     const result = await save.run({
       traineeId,

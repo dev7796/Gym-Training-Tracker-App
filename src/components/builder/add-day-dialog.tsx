@@ -45,6 +45,7 @@ export function AddDayDialog({ planId, nextDayNumber }: { planId: string; nextDa
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
+        /* v8 ignore next -- the trigger is disabled when nextDayNumber is null, so it is always set when the dialog opens */
         if (next && nextDayNumber) {
           setTitle(defaultDayTitle(nextDayNumber));
           setTitleTouched(false);
@@ -70,6 +71,7 @@ export function AddDayDialog({ planId, nextDayNumber }: { planId: string; nextDa
           className="space-y-4"
           onSubmit={async (event) => {
             event.preventDefault();
+            /* v8 ignore next -- the dialog cannot open when nextDayNumber is null (the trigger is disabled) */
             if (!nextDayNumber) return;
             const result = await add.run({
               planId,
