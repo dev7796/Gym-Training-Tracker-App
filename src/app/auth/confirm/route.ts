@@ -10,6 +10,7 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { homeFor } from "@/lib/auth";
+import { sameHostUrl } from "@/lib/request-url";
 import { createClient } from "@/lib/supabase/server";
 import type { UserRole } from "@/lib/types";
 
@@ -28,9 +29,6 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get("code");
   const next = safeNext(searchParams.get("next"));
 
-  const target = request.nextUrl.clone();
-  target.search = "";
-
   const supabase = await createClient();
   let failed = true;
 
@@ -42,16 +40,9 @@ export async function GET(request: NextRequest) {
     failed = Boolean(error);
   }
 
-  if (failed) {
-    target.pathname = "/login";
-    target.search = "?error=link";
-    return NextResponse.redirect(target);
-  }
-
-  if (next) {
-    target.pathname = next;
-    return NextResponse.redirect(target);
-  }
+  // Stay on the host the visitor used, so the new session cookie comes along.
+  if (failed) return NextResponse.redirect(sameHostUrl(request, "/login", "?error=link"));
+  if (next) return NextResponse.redirect(sameHostUrl(request, next));
 
   const {
     data: { user },
@@ -59,6 +50,5 @@ export async function GET(request: NextRequest) {
   const { data: profile } = user
     ? await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
     : { data: null };
-  target.pathname = homeFor((profile?.role as UserRole | undefined) ?? "trainee");
-  return NextResponse.redirect(target);
+  return NextResponse.redirect(sameHostUrl(request, homeFor((profile?.role as UserRole | undefined) ?? "trainee")));
 }

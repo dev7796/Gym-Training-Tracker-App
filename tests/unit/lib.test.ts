@@ -4,6 +4,7 @@ import { escapeHtml, trainerSignupEmail } from "@/lib/email";
 import { AppError, actionError, fromDbError, toAppError } from "@/lib/errors";
 import { dateInputToIso, formatDate, formatRest, initials, timeAgo, todayIsoDate } from "@/lib/format";
 import { clientIp, memoryLimit, resetMemoryLimits } from "@/lib/rate-limit";
+import { sameHostUrl } from "@/lib/request-url";
 import type { Exercise } from "@/lib/types";
 import { daysSince, formatLength, formatWeight, fromKg, kgToLb, lbToKg, toCm, toKg } from "@/lib/units";
 import { signupSchema } from "@/lib/validation";
@@ -99,6 +100,26 @@ describe("rate limiter (in-memory fallback)", () => {
   it("takes the first address from x-forwarded-for", () => {
     expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.7, 10.0.0.1" }))).toBe("203.0.113.7");
     expect(clientIp(new Headers())).toBe("unknown");
+  });
+});
+
+describe("same-host redirects", () => {
+  it("keeps the visitor on the host from the address bar", () => {
+    const request = new Request("http://localhost:3111/auth/confirm?token_hash=x", { headers: { host: "127.0.0.1:3111" } });
+    expect(sameHostUrl(request, "/trainer").href).toBe("http://127.0.0.1:3111/trainer");
+    expect(sameHostUrl(request, "/login", "?error=link").href).toBe("http://127.0.0.1:3111/login?error=link");
+  });
+
+  it("uses the proxy's forwarded host and protocol in production", () => {
+    const request = new Request("http://internal:3000/x", {
+      headers: { host: "internal:3000", "x-forwarded-host": "app.example.com", "x-forwarded-proto": "https" },
+    });
+    expect(sameHostUrl(request, "/trainee").href).toBe("https://app.example.com/trainee");
+  });
+
+  it("falls back safely when the Host header is malformed", () => {
+    const request = new Request("http://localhost:3000/x", { headers: { host: "bad host/../" } });
+    expect(sameHostUrl(request, "/login").pathname).toBe("/login");
   });
 });
 

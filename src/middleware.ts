@@ -12,6 +12,7 @@
  */
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { sameHostUrl } from "@/lib/request-url";
 import { AUTH_COOKIE_OPTIONS } from "@/lib/supabase/cookies";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -103,10 +104,7 @@ export async function middleware(request: NextRequest) {
   // 4. Signed in or not.
   const path = request.nextUrl.pathname;
   const redirectTo = (pathname: string, search = "") => {
-    const url = request.nextUrl.clone();
-    url.pathname = pathname;
-    url.search = search;
-    const redirect = NextResponse.redirect(url);
+    const redirect = NextResponse.redirect(sameHostUrl(request, pathname, search));
     // Keep any refreshed session cookies on the redirect.
     for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
     return redirect;
@@ -125,6 +123,6 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     // Everything except static files, images and the PWA files.
-    "/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw.js|offline.html|manifest.webmanifest|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt)$).*)",
   ],
 };

@@ -54,8 +54,8 @@ def seen(locator, timeout: int = 12_000) -> bool:
 def watch(page: Page, who: str) -> None:
     def on_console(message):
         text = message.text
-        # Expected noise: Realtime is not emulated by the local stack, and the
-        # browser logs every refused API call that this test makes on purpose.
+        # Expected noise: a test socket closing when a page is torn down, and
+        # the browser logging every refused API call this test makes on purpose.
         expected = "realtime" in text.lower() or "websocket" in text.lower() or "Failed to load resource" in text
         if message.type == "error" and not expected:
             console_errors.append(f"{who}: {text[:200]}")
@@ -92,7 +92,7 @@ def wait_captcha(page: Page) -> None:
     )
 
 
-def sign_up(page: Page, role: str, name: str, username: str, code: str | None = None) -> None:
+def sign_up(page: Page, role: str, name: str, username: str, code: str | None = None, wait_for: str | None = None) -> None:
     page.goto(f"{BASE}/signup", wait_until="load")
     page.get_by_role("button", name="I'm a trainer" if role == "trainer" else "I'm a trainee").click()
     page.fill("#signup-name", name)
@@ -106,7 +106,7 @@ def sign_up(page: Page, role: str, name: str, username: str, code: str | None = 
         page.get_by_text("will get your request").wait_for(timeout=15_000)
     wait_captcha(page)
     page.get_by_role("button", name="Create account").click()
-    page.wait_for_url(f"**/{role}", timeout=30_000)
+    page.wait_for_url(wait_for or f"**/{role}", timeout=30_000)
 
 
 def iso_days_ago(days: int) -> str:

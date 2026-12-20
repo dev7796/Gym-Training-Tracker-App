@@ -8,12 +8,17 @@ What it starts (everything on 127.0.0.1 only):
     supabase/schema.sql and supabase/seed.sql, exactly as shipped
   * the real PostgREST binary (the same REST layer Supabase runs), so every
     query and every Row-Level Security policy is exercised for real
-  * a tiny FAKE auth server that speaks just enough of the Supabase Auth
-    API for sign-up, log-in, token refresh and log-out
+  * small FAKES for the hosted services, each speaking just enough of the
+    real API for the app to talk to it:
+      - Supabase Auth: sign-up, email verification link, log-in, token
+        refresh, password reset, log-out
+      - Supabase Realtime: pushes new notification rows over a websocket
+      - Gemini: answers with a plan built from the JSON schema it receives
+      - Resend: records each email instead of sending it
+    Test controls: POST /__test/config, GET /__test/outbox, POST /__test/reset
 
-TEST ONLY. The fake auth server confirms every email instantly and uses a
-fixed signing secret printed below. Never deploy it and never point a real
-app at it. Realtime (websockets) is not emulated.
+TEST ONLY. The fakes use a fixed signing secret and hand out verification
+links to whoever asks. Never deploy this and never point a real app at it.
 
 When it prints READY, the env values the app needs are in <work dir>/env.json.
 """
@@ -23,6 +28,7 @@ import hmac
 import http.client
 import json
 import os
+import select
 import shutil
 import signal
 import subprocess
@@ -55,6 +61,7 @@ create table auth.users (
   email text unique not null,
   encrypted_password text not null,
   raw_user_meta_data jsonb,
+  email_confirmed_at timestamptz,
   created_at timestamptz not null default now()
 );
 -- Same definition Supabase uses: PostgREST puts the JWT claims in a setting.
@@ -108,6 +115,50 @@ def hash_password(password: str) -> str:
 
 
 REFRESH_TOKENS: dict[str, str] = {}  # refresh token -> user id
+
+# ---- test controls (POST /__test/config, GET /__test/outbox) -----------------
+CONFIG = {
+    "confirm_email": False,  # True: sign-up sends a "verify your email" link instead of signing in
+    "gemini_mode": "ok",     # ok | quota | garbage | unknown_exercise
+}
+EMAIL_TOKENS: dict[str, tuple[str, str]] = {}  # token_hash -> (user id, type)
+AUTH_EMAILS: list[dict] = []     # what Supabase Auth would have emailed (verify / reset links)
+SENT_EMAILS: list[dict] = []     # what the app sent through the fake Resend API
+GEMINI_REQUESTS: list[dict] = []  # what the app sent to the fake Gemini API
+WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+
+def find_enum(node) -> list[str]:
+    """Finds the list of allowed exercise names inside the JSON schema the app sent."""
+    if isinstance(node, dict):
+        if isinstance(node.get("enum"), list):
+            return node["enum"]
+        for value in node.values():
+            found = find_enum(value)
+            if found:
+                return found
+    elif isinstance(node, list):
+        for value in node:
+            found = find_enum(value)
+            if found:
+                return found
+    return []
+
+
+def find_key(node, key: str):
+    if isinstance(node, dict):
+        if key in node:
+            return node[key]
+        for value in node.values():
+            found = find_key(value, key)
+            if found is not None:
+                return found
+    elif isinstance(node, list):
+        for value in node:
+            found = find_key(value, key)
+            if found is not None:
+                return found
+    return None
 
 
 def user_json(row) -> dict:
@@ -170,8 +221,193 @@ class Handler(BaseHTTPRequestHandler):
             return self.proxy_rest(url)
         if url.path.startswith("/auth/v1"):
             return self.auth(url)
+        if url.path == "/realtime/v1/websocket":
+            return self.realtime()
+        if url.path.startswith("/__test"):
+            return self.test_controls(url)
+        if url.path == "/resend/emails" and self.command == "POST":
+            return self.fake_resend()
+        if url.path.startswith("/gemini/") and url.path.endswith(":generateContent"):
+            return self.fake_gemini()
         self.read_body()
         self.send_json(404, {"message": "not emulated by the local test stack"})
+
+    # -- test controls ----------------------------------------------------------
+    def test_controls(self, url) -> None:
+        raw = self.read_body()
+        if url.path == "/__test/config" and self.command == "POST":
+            CONFIG.update(json.loads(raw or b"{}"))
+            return self.send_json(200, CONFIG)
+        if url.path == "/__test/outbox":
+            return self.send_json(200, {"auth_emails": AUTH_EMAILS, "emails": SENT_EMAILS,
+                                        "gemini_requests": GEMINI_REQUESTS})
+        if url.path == "/__test/reset" and self.command == "POST":
+            AUTH_EMAILS.clear(), SENT_EMAILS.clear(), GEMINI_REQUESTS.clear()
+            CONFIG.update({"confirm_email": False, "gemini_mode": "ok"})
+            return self.send_json(200, CONFIG)
+        self.send_json(404, {"message": "unknown test control"})
+
+    # -- fake Resend: records the email instead of sending it --------------------
+    def fake_resend(self) -> None:
+        body = json.loads(self.read_body() or b"{}")
+        if not self.headers.get("Authorization", "").startswith("Bearer "):
+            return self.send_json(401, {"name": "missing_api_key", "message": "Missing API key"})
+        SENT_EMAILS.append({key: body.get(key) for key in ("from", "to", "subject", "text", "html")})
+        self.send_json(200, {"id": str(uuid.uuid4())})
+
+    # -- fake Gemini: answers with a plan built from the schema it was given ------
+    def fake_gemini(self) -> None:
+        body = json.loads(self.read_body() or b"{}")
+        names = find_enum(body)
+        days_schema = find_key(body, "days") or {}
+        GEMINI_REQUESTS.append({
+            "has_api_key": bool(self.headers.get("x-goog-api-key")),
+            "path": self.path,
+            "allowed_names": len(names),
+            "days": days_schema.get("minItems"),
+            "has_system_instruction": find_key(body, "systemInstruction") is not None,
+            "response_mime_type": find_key(body, "responseMimeType"),
+            "prompt": json.dumps(find_key(body, "contents"))[:4000],
+        })
+        mode = CONFIG["gemini_mode"]
+        if mode == "quota":
+            return self.send_json(429, {"error": {"code": 429, "message": "Quota exceeded", "status": "RESOURCE_EXHAUSTED"}})
+        if mode == "garbage":
+            text = "Sure! Here is a great plan for your client."
+        else:
+            count = int(days_schema.get("minItems") or 3)
+            plan = {"title": "Local test plan", "summary": "Built by the fake model from the allowed exercise list.", "days": []}
+            for index in range(count):
+                picks = names[index * 3:index * 3 + 3] or names[:3]
+                exercises = [{"exercise_name": name, "sets": 3, "reps": "8-12", "rest_seconds": 75,
+                              "notes": "Controlled tempo."} for name in picks]
+                if mode == "unknown_exercise" and index == 0:
+                    exercises.append({"exercise_name": "Invented Curl", "sets": 3, "reps": "10", "rest_seconds": 60, "notes": ""})
+                plan["days"].append({"day_number": index + 1, "title": f"Day {index + 1}", "focus": "Full body",
+                                     "exercises": exercises})
+            text = json.dumps(plan)
+        self.send_json(200, {
+            "candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": "STOP", "index": 0}],
+            "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2},
+            "modelVersion": "fake-local",
+        })
+
+    # -- fake Realtime: Phoenix channels over a websocket -------------------------
+    # Delivers INSERTs on public.notifications to the signed-in user only, which
+    # is what Supabase Realtime does once it has applied the table's RLS policy.
+    def ws_send(self, text: str) -> None:
+        data = text.encode()
+        head = bytes([0x81])
+        if len(data) < 126:
+            head += bytes([len(data)])
+        elif len(data) < 65536:
+            head += bytes([126]) + len(data).to_bytes(2, "big")
+        else:
+            head += bytes([127]) + len(data).to_bytes(8, "big")
+        self.connection.sendall(head + data)
+
+    def ws_read_exact(self, size: int) -> bytes:
+        chunks = b""
+        while len(chunks) < size:
+            chunk = self.connection.recv(size - len(chunks))
+            if not chunk:
+                raise ConnectionError("socket closed")
+            chunks += chunk
+        return chunks
+
+    def ws_read_frame(self):
+        first, second = self.ws_read_exact(2)
+        opcode, length = first & 0x0F, second & 0x7F
+        if length == 126:
+            length = int.from_bytes(self.ws_read_exact(2), "big")
+        elif length == 127:
+            length = int.from_bytes(self.ws_read_exact(8), "big")
+        mask = self.ws_read_exact(4) if second & 0x80 else b""
+        payload = self.ws_read_exact(length)
+        if mask:
+            payload = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
+        return opcode, payload
+
+    def realtime(self) -> None:
+        key = self.headers.get("Sec-WebSocket-Key")
+        if not key:
+            return self.send_json(400, {"message": "websocket upgrade required"})
+        accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
+        self.connection.sendall(
+            ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+             f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode()
+        )
+        self.close_connection = True
+        subscriptions: dict[str, dict] = {}  # topic -> {user_id, join_ref, array, since}
+
+        def reply(message_is_array, join_ref, ref, topic, event, payload):
+            if message_is_array:
+                self.ws_send(json.dumps([join_ref, ref, topic, event, payload]))
+            else:
+                self.ws_send(json.dumps({"topic": topic, "event": event, "payload": payload, "ref": ref, "join_ref": join_ref}))
+
+        try:
+            while True:
+                readable, _, _ = select.select([self.connection], [], [], 0.4)
+                if readable:
+                    opcode, payload = self.ws_read_frame()
+                    if opcode == 0x8:
+                        break
+                    if opcode == 0x9:
+                        self.connection.sendall(bytes([0x8A, len(payload)]) + payload)
+                        continue
+                    if opcode != 0x1:
+                        continue
+                    message = json.loads(payload)
+                    is_array = isinstance(message, list)
+                    if is_array:
+                        join_ref, ref, topic, event, body = message
+                    else:
+                        join_ref, ref, topic, event, body = (message.get("join_ref"), message.get("ref"),
+                                                             message["topic"], message["event"], message.get("payload") or {})
+                    if event == "heartbeat":
+                        reply(is_array, None, ref, "phoenix", "phx_reply", {"status": "ok", "response": {}})
+                    elif event == "phx_join":
+                        claims = verify_jwt(str(body.get("access_token") or "")) or {}
+                        changes = (body.get("config") or {}).get("postgres_changes") or []
+                        bound = [dict(change, id=1000 + index) for index, change in enumerate(changes)]
+                        since = self.query("select now()")[0]
+                        subscriptions[topic] = {"user_id": claims.get("sub"), "join_ref": join_ref,
+                                                "array": is_array, "since": since, "bound": bound}
+                        reply(is_array, join_ref, ref, topic, "phx_reply",
+                              {"status": "ok", "response": {"postgres_changes": bound}})
+                        reply(is_array, join_ref, None, topic, "system",
+                              {"status": "ok", "message": "Subscribed to PostgreSQL", "channel": topic.split(":", 1)[-1],
+                               "extension": "postgres_changes"})
+                    elif event == "phx_leave":
+                        subscriptions.pop(topic, None)
+                        reply(is_array, join_ref, ref, topic, "phx_reply", {"status": "ok", "response": {}})
+                    elif event == "access_token":
+                        claims = verify_jwt(str(body.get("access_token") or "")) or {}
+                        if topic in subscriptions and claims.get("sub"):
+                            subscriptions[topic]["user_id"] = claims["sub"]
+
+                # Push new notification rows. Only the subscriber's own rows (the RLS rule).
+                for topic, sub in subscriptions.items():
+                    if not sub["user_id"] or not sub["bound"]:
+                        continue
+                    with psycopg.connect(self.db_uri, autocommit=True) as conn:
+                        rows = conn.execute(
+                            "select row_to_json(n), n.created_at from public.notifications n "
+                            "where n.user_id = %s and n.created_at > %s order by n.created_at",
+                            (sub["user_id"], sub["since"]),
+                        ).fetchall()
+                    for record, created in rows:
+                        sub["since"] = created
+                        columns = [{"name": name, "type": "jsonb" if name == "data" else "text"} for name in record]
+                        reply(sub["array"], sub["join_ref"], None, topic, "postgres_changes", {
+                            "ids": [item["id"] for item in sub["bound"]],
+                            "data": {"schema": "public", "table": "notifications", "type": "INSERT",
+                                     "commit_timestamp": created.isoformat(), "columns": columns,
+                                     "record": record, "errors": None},
+                        })
+        except (ConnectionError, OSError, ValueError):
+            pass
 
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = handle_any
 
@@ -206,17 +442,45 @@ class Handler(BaseHTTPRequestHandler):
             if existing:  # like Supabase: a decoy user with no identities, no session
                 decoy = user_json(existing) | {"id": str(uuid.uuid4()), "identities": []}
                 return self.send_json(200, decoy)
+            confirm = bool(CONFIG["confirm_email"])
             try:
                 row = self.query(
-                    "insert into auth.users (email, encrypted_password, raw_user_meta_data) values (%s, %s, %s) "
+                    "insert into auth.users (email, encrypted_password, raw_user_meta_data, email_confirmed_at) "
+                    "values (%s, %s, %s, case when %s then null else now() end) "
                     "returning id, email, raw_user_meta_data, created_at",
-                    (email, hash_password(str(body.get("password", ""))), json.dumps(body.get("data") or {})),
+                    (email, hash_password(str(body.get("password", ""))), json.dumps(body.get("data") or {}), confirm),
                 )
             except Exception as error:  # e.g. the profile trigger failed
                 print("[auth] signup failed:", error, flush=True)
                 return self.send_json(500, {"code": 500, "error_code": "unexpected_failure",
                                             "msg": "Database error saving new user"})
+            if confirm:  # like Supabase with "Confirm email" on: no session until the link is opened
+                token = uuid.uuid4().hex
+                EMAIL_TOKENS[token] = (str(row[0]), "email")
+                AUTH_EMAILS.append({"type": "signup", "to": email, "token_hash": token,
+                                    "redirect_to": parse_qs(url.query).get("redirect_to", [""])[0]})
+                pending = user_json(row) | {"email_confirmed_at": None, "confirmed_at": None,
+                                            "confirmation_sent_at": row[3].isoformat()}
+                return self.send_json(200, pending)
             return self.send_json(200, session_json(user_json(row)))
+
+        if route == "/verify" and self.command == "POST":
+            user_id, kind = EMAIL_TOKENS.pop(str(body.get("token_hash", "")), (None, None))  # one use only
+            if not user_id or body.get("type") not in (kind, "signup" if kind == "email" else kind):
+                return self.send_json(403, {"code": 403, "error_code": "otp_expired",
+                                            "msg": "Email link is invalid or has expired"})
+            self.query("update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) "
+                       "where id = %s returning id", (user_id,))
+            return self.send_json(200, session_json(user_json(self.find_user("id = %s", user_id))))
+
+        if route == "/recover" and self.command == "POST":
+            row = self.find_user("email = %s", str(body.get("email", "")).lower())
+            if row:
+                token = uuid.uuid4().hex
+                EMAIL_TOKENS[token] = (str(row[0]), "recovery")
+                AUTH_EMAILS.append({"type": "recovery", "to": row[1], "token_hash": token,
+                                    "redirect_to": parse_qs(url.query).get("redirect_to", [""])[0]})
+            return self.send_json(200, {})  # same answer whether or not the email exists
 
         if route == "/token" and self.command == "POST":
             grant = parse_qs(url.query).get("grant_type", [""])[0]
@@ -229,6 +493,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not row:
                     return self.send_json(400, {"code": 400, "error_code": "invalid_credentials",
                                                 "msg": "Invalid login credentials"})
+                confirmed = self.query("select email_confirmed_at is not null from auth.users where id = %s", (row[0],))[0]
+                if not confirmed:
+                    return self.send_json(400, {"code": 400, "error_code": "email_not_confirmed",
+                                                "msg": "Email not confirmed"})
                 return self.send_json(200, session_json(user_json(row)))
             if grant == "refresh_token":
                 user_id = REFRESH_TOKENS.pop(str(body.get("refresh_token", "")), None)

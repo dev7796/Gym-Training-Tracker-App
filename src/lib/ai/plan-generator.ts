@@ -30,7 +30,8 @@ export async function generatePlan(context: PlanContext, exercises: Exercise[]):
   } catch {
     throw new AppError(503, "The AI plan generator is not set up yet. Add GEMINI_API_KEY on the server.");
   }
-  const ai = new GoogleGenAI({ apiKey });
+  const baseUrl = serverEnv.geminiBaseUrl;
+  const ai = new GoogleGenAI({ apiKey, ...(baseUrl ? { httpOptions: { baseUrl } } : {}) });
 
   let text: string | undefined;
   try {

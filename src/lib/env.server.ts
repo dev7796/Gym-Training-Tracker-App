@@ -27,6 +27,10 @@ export const serverEnv = {
   get geminiModel() {
     return optional("GEMINI_MODEL") ?? "gemini-2.5-flash";
   },
+  /** Optional. Send Gemini calls to another address (a gateway, or the local test stack). */
+  get geminiBaseUrl() {
+    return optional("GEMINI_BASE_URL");
+  },
 
   get resendApiKey() {
     return optional("RESEND_API_KEY");

@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "test:e2e": "uv run --python 3.12 --with playwright --with \"psycopg[binary]\" python tests/e2e/smoke.py",
     "test:e2e:stack": "uv run --python 3.12 --with pgserver --with \"psycopg[binary]\" python tests/e2e/local_stack.py",
-    "test:e2e:app": "sh tests/e2e/start_app.sh"
+    "test:e2e:app": "sh tests/e2e/start_app.sh",
+    "test:e2e:extended": "uv run --python 3.12 --with playwright --with \"psycopg[binary]\" python tests/e2e/smoke_extended.py"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

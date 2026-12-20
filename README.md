@@ -125,6 +125,7 @@ Supabase's built-in email sender allows only a few emails per hour. For real use
 | `SUPABASE_SERVICE_ROLE_KEY` | yes | **server only** | Bypasses RLS. Used for two things only: trainer email lookup and the cron job |
 | `GEMINI_API_KEY` | for AI | **server only** | Google Gemini key |
 | `GEMINI_MODEL` | no | server | Defaults to `gemini-2.5-flash` |
+| `GEMINI_BASE_URL` | no | server | Route Gemini calls through a gateway. Unset = call Google directly |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | yes | browser | Turnstile widget key |
 | `TURNSTILE_SECRET_KEY` | yes | **server only** | Turnstile verification key. Without it sign-up is refused |
 | `CAPTCHA_MODE` | no | server | `app` (default) or `supabase`. See the go-live checklist |
@@ -229,6 +230,7 @@ src/
     …                        shared: app shell, charts, badge celebration, notifications
   hooks/                     useAction, useRealtimeNotifications
 public/sw.js                 service worker (installable; never caches private data)
+public/offline.html          the page shown with no connection (one plain file)
 tests/                       unit, database security, end-to-end
 docs/UI_BRIEF.md             conventions for building new screens
 ```
@@ -309,25 +311,47 @@ The trainer sees a celebration pop-up when their action unlocks a badge. The tra
 ```bash
 npm run typecheck   # TypeScript
 npm run lint        # ESLint
-npm test            # 86 tests: 37 unit + 49 database security
+npm test            # 89 tests: 40 unit + 49 database security
 npm run build       # production build
 ```
 
 **Database security tests** (`tests/db`) load the real `supabase/schema.sql` into PGlite (Postgres compiled to WebAssembly) and check every rule in both directions: the allowed person succeeds, everyone else is refused. They were also proven to fail when a policy is removed.
 
-**End-to-end smoke test** (`tests/e2e`) drives the real app in Chrome against real Postgres and real PostgREST, with no Docker. It needs [uv](https://docs.astral.sh/uv/). In three terminals:
+**End-to-end tests** (`tests/e2e`) drive the real app in Chrome against real Postgres and real PostgREST (the REST layer Supabase runs), with no Docker. They need [uv](https://docs.astral.sh/uv/). In separate terminals:
 
 ```bash
-npm run test:e2e:stack   # Postgres + PostgREST + a fake auth server, on 127.0.0.1
-npm run test:e2e:app     # builds the app against that stack and serves it on 127.0.0.1:3111
-npm run test:e2e         # 63 checks, screenshots in .local-stack/shots
+npm run test:e2e:stack      # Postgres + PostgREST + test doubles, on 127.0.0.1
+npm run test:e2e:app        # builds the app against that stack, serves it on 127.0.0.1:3111
+npm run test:e2e            # 63 checks: the main journey
+npm run test:e2e:extended   # 76 checks: everything else (restart the app first; it trips the rate limits)
 ```
 
-The stack's auth server is a test fake (it confirms every email at once). It never runs in production. It does not emulate Realtime, real email delivery or Gemini, so check those three by hand on your Supabase project after the first deploy:
+Screenshots land in `.local-stack/shots`.
 
-1. Sign up as a trainee with a trainer selected. The trainer's screen should show a toast within a second, and their inbox should get the email.
-2. Click the verification link in the email on a different device.
-3. Press **Generate AI Plan** for a trainee with goals filled in.
+| Suite | Covers |
+|---|---|
+| `smoke.py` | Sign-up, invite code, approve, baseline, measurements and weight badge, plan, Share to Trainee, live session, PR and streak badges, trainee portal, who-can-see-what, 14-day cron |
+| `smoke_extended.py` | Email verification link, password reset, live notifications, trainer directory picker, decline / cancel / archive, plan builder and AI review driven through the UI, AI error messages, custom exercises, kg/lb switch, Bearer-token API and CORS, PWA manifest, service worker and offline page, emails, rate limits |
+
+**What is real and what is a stand-in in those tests**
+
+| Piece | In the tests | Meaning |
+|---|---|---|
+| PostgreSQL, schema, RLS, triggers | Real | Proven |
+| PostgREST queries | Real | Proven |
+| The app (Next.js production build) | Real | Proven |
+| Cloudflare Turnstile | Real service, test keys | The wiring is proven |
+| Supabase Auth | Stand-in | The app's side is proven: sign-up, verify link, log-in, reset, cookies |
+| Supabase Realtime | Stand-in | The app's side is proven: subscribe, toast, unread count, live celebration |
+| Gemini | Stand-in | The request (key, system rules, JSON schema, no personal data) and every response path are proven |
+| Resend | Stand-in | The emails the app sends (recipient, subject, text) are proven |
+
+So four things can only be confirmed on your own accounts. Do this once after the first deploy:
+
+1. **Supabase email:** sign up with a real address and open the verification link on another device.
+2. **Supabase Realtime:** keep the trainer's roster open, sign a trainee up in another browser, and watch for the toast within a second or two.
+3. **Gemini:** press **Generate AI Plan** for a trainee with goals filled in. This is the only check of how good the plan is and whether Google accepts the schema.
+4. **Resend:** confirm the "New trainee request" email arrives (needs a verified sender domain).
 
 ## Wrapping as a native app
 

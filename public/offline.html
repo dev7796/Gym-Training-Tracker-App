@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<!--
+  Shown by the service worker (public/sw.js) when a page is opened with no
+  connection. It is one plain file on purpose: no scripts and no other
+  files to load, because none of them could be fetched while offline.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f1512" />
+    <title>Offline · FitCoach</title>
+    <style>
+      :root { color-scheme: light dark; --bg: #ffffff; --text: #111827; --muted: #6b7280; --accent: #15803d; --on-accent: #ffffff; }
+      @media (prefers-color-scheme: dark) {
+        :root { --bg: #0f1512; --text: #f3f4f6; --muted: #9ca3af; --accent: #4ade80; --on-accent: #052e16; }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; min-height: 100vh; min-height: 100dvh;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        padding: 24px; text-align: center;
+        background: var(--bg); color: var(--text);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      .icon { width: 56px; height: 56px; margin-bottom: 16px; color: var(--muted); }
+      h1 { margin: 0; font-size: 1.25rem; }
+      p { margin: 8px 0 0; max-width: 22rem; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
+      a {
+        margin-top: 24px; padding: 10px 18px; border-radius: 10px;
+        background: var(--accent); color: var(--on-accent);
+        font-size: 0.9rem; font-weight: 600; text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 20h.01" /><path d="M8.5 16.4a5 5 0 0 1 7 0" /><path d="M2 8.8a15 15 0 0 1 4.2-2.7" />
+      <path d="M22 8.8a15 15 0 0 0-11.3-3.8" /><path d="M5 12.9a10 10 0 0 1 5.2-2.8" /><path d="M19 12.9a10 10 0 0 0-2-1.5" /><path d="m2 2 20 20" />
+    </svg>
+    <h1>You are offline</h1>
+    <p>FitCoach needs a connection to load your plans and save logs. Reconnect and try again.</p>
+    <a href="/dashboard">Try again</a>
+  </body>
+</html>

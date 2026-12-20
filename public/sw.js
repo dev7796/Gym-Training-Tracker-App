@@ -4,14 +4,15 @@
  * What it does:
  *   - makes the app installable (a PWA needs a service worker)
  *   - caches build assets (/_next/static, icons) so repeat visits are fast
- *   - shows /offline when a page is opened with no connection
+ *   - shows /offline.html when a page is opened with no connection
+ *     (a single plain file: nothing else has to load while offline)
  *
  * What it NEVER does:
  *   - cache pages or /api responses. Those hold one person's private data,
  *     and a shared device must not serve them to the next person.
  */
-const CACHE = "fitcoach-static-v1";
-const OFFLINE_URL = "/offline";
+const CACHE = "fitcoach-static-v2";
+const OFFLINE_URL = "/offline.html";
 const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
